@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PR #450 · NetBox Pickup — Group + Countdown</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --ink:#e9ecf1; --muted:#9aa3b2; --faint:#6b7280;
+    --brand:#ff3d77;            /* pink unread dot / Wiom brand */
+    --warn-fg:#b25e00; --warn-bg:#fff3df;   /* yellow/orange counting */
+    --neg-fg:#c0291f; --neg-bg:#ffe3e0;     /* red overdue */
+    --ok:#1f9d57;
+    --screen-bg:#f4f5f7; --card:#ffffff; --card-ink:#1c2330; --card-mut:#6b7280;
+    --header:#2f1c4a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,#0c0e12,#0f1115 240px);color:var(--ink);
+       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif}
+  a{color:#7db4ff}
+  .wrap{max-width:1180px;margin:0 auto;padding:40px 22px 80px}
+  header.top{display:flex;flex-direction:column;gap:10px;margin-bottom:8px}
+  .pill{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;
+        background:var(--panel);border:1px solid var(--line);border-radius:999px;
+        padding:5px 13px;font-size:12.5px;color:var(--muted)}
+  .pill b{color:var(--ink)}
+  h1{font-size:28px;margin:6px 0 2px;letter-spacing:-.4px}
+  .sub{color:var(--muted);font-size:15px;max-width:760px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+        padding:6px 11px;font-size:12.5px;color:var(--muted)}
+  .chip b{color:var(--ink)}
+  .add{color:#46c97e}.del{color:#e06a60}
+
+  h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+     margin:54px 0 18px;border-bottom:1px solid var(--line);padding-bottom:9px}
+
+  .grid{display:grid;gap:22px}
+  .screens{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+  .cases{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+
+  /* Phone mock */
+  .phone{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+         padding:14px;display:flex;flex-direction:column}
+  .phone .label{font-weight:600;font-size:14.5px;margin-bottom:3px}
+  .phone .role{font-size:12px;color:var(--faint);margin-bottom:12px}
+  .device{background:var(--screen-bg);border-radius:14px;overflow:hidden;
+          flex:1;display:flex;flex-direction:column;min-height:420px}
+  .dhead{background:var(--header);color:#fff;padding:13px 14px;display:flex;
+         align-items:center;gap:10px;font-weight:600;font-size:14.5px}
+  .dhead .back{opacity:.85}
+  .dhead .bug{margin-left:auto;opacity:.9;font-size:16px}
+  .dbody{padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+
+  /* In-screen task / group card */
+  .tc{background:var(--card);border-radius:var(--radius);padding:12px 13px;
+      box-shadow:0 1px 0 rgba(0,0,0,.04),0 1px 6px rgba(20,25,40,.06);color:var(--card-ink)}
+  .tc .row{display:flex;align-items:center;gap:9px}
+  .ic{width:30px;height:30px;border-radius:8px;background:#eef1f6;display:grid;
+      place-items:center;color:#5b6675;font-size:15px;flex:none}
+  .tc .ttl{font-weight:600;font-size:14px}
+  .tc .conn{font-size:11.5px;color:var(--card-mut)}
+  .tc .loc{font-size:12px;color:var(--card-mut);margin-left:auto}
+  .timer{display:inline-block;margin-top:9px;padding:3px 8px;border-radius:7px;
+         font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+  .timer.warn{color:var(--warn-fg);background:var(--warn-bg)}
+  .timer.neg{color:var(--neg-fg);background:var(--neg-bg)}
+  .status{margin-top:9px;font-size:12.5px;color:var(--card-mut)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--brand);flex:none}
+  .comm{margin-left:auto;font-size:12.5px;font-weight:600;color:#2f3a4d}
+
+  /* Group card */
+  .group{background:var(--card);border-radius:var(--radius);overflow:hidden;color:var(--card-ink);
+         box-shadow:0 1px 6px rgba(20,25,40,.08);display:flex}
+  .group .rail{width:5px;background:var(--brand)}
+  .group .gin{padding:13px 14px;flex:1}
+  .group .gtop{display:flex;align-items:center;gap:8px}
+  .group .gcount{font-weight:700;font-size:16px}
+  .group .gsum{margin-top:5px;font-size:12.5px;color:var(--card-mut)}
+  .group .gsum .swap{color:var(--warn-fg);font-weight:600}
+
+  /* Case card */
+  .case{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .case h3{margin:0 0 3px;font-size:15px}
+  .case .key{font-size:11.5px;color:var(--faint);font-family:ui-monospace,Menlo,monospace}
+  .case .demo{background:var(--card);border-radius:10px;padding:12px;margin:12px 0;color:var(--card-ink)}
+  .case ul{margin:10px 0 0;padding-left:17px;color:var(--muted);font-size:13px}
+  .case li{margin:3px 0}
+  .case .hi{color:var(--ink)}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;background:var(--panel);
+        border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line)}
+  th{background:var(--panel2);color:var(--muted);font-weight:600;font-size:12px;
+     text-transform:uppercase;letter-spacing:.05em}
+  tr:last-child td{border-bottom:none}
+  td code,.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#cdd6e6}
+  .hin{font-family:"Noto Sans",sans-serif}
+  .tag{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:600}
+  .tag.w{color:var(--warn-fg);background:var(--warn-bg)}
+  .tag.n{color:var(--neg-fg);background:var(--neg-bg)}
+  .tag.g{color:#0f5132;background:#d6f3e1}
+  .files{columns:2;column-gap:24px;font-size:13px}
+  .files div{break-inside:avoid;padding:4px 0;color:var(--muted)}
+  .files .new{color:#46c97e}
+  .files .mono{display:block}
+  footer{margin-top:60px;color:var(--faint);font-size:12.5px;border-top:1px solid var(--line);padding-top:18px}
+  @media(max-width:560px){.files{columns:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <span class="pill">PR <b>#450</b> · <span class="add">OPEN</span> · wiom-csp-app-apr09</span>
+    <h1>NetBox Pickup — Group Ticket + 24h SLA Countdown</h1>
+    <p class="sub">Part 1 of the NetBox pickup (NBREC) work — the group ticket card and the list of
+      detail tickets, with a live 24-hour SLA countdown. Scanner / ticket detail = Part 2 (separate PR).</p>
+    <div class="meta">
+      <span class="chip"><b>Branch</b> saurav-nbrec-pickup-group-countdown → development</span>
+      <span class="chip"><b>Author</b> sauravkeshari-ship-it</span>
+      <span class="chip">16 files</span>
+      <span class="chip add">+764</span>
+      <span class="chip del">−60</span>
+      <span class="chip"><a href="https://github.com/wiom-tech/wiom-csp-app-apr09/pull/450">View on GitHub ↗</a></span>
+    </div>
+  </header>
+
+  <!-- ================= SCREENS ================= -->
+  <h2>Screens</h2>
+  <div class="grid screens">
+
+    <!-- Home group card -->
+    <div class="phone">
+      <div class="label">Home feed — Group card</div>
+      <div class="role">NbrecGroupCard · always grouped (even 1 ticket)</div>
+      <div class="device">
+        <div class="dhead">होम</div>
+        <div class="dbody">
+          <div class="group">
+            <div class="rail"></div>
+            <div class="gin">
+              <div class="gtop">
+                <span class="gcount">8 पिकअप</span>
+                <span class="dot" title="pink unread dot"></span>
+              </div>
+              <div class="gsum hin"><span class="swap">2 टिकट की समयसीमा नज़दीक है</span></div>
+            </div>
+          </div>
+          <div class="tc" style="opacity:.5">
+            <div class="row"><span class="ic">▸</span><div><div class="ttl">Other task</div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NBREC list -->
+    <div class="phone">
+      <div class="label">NbrecListScreen — detail list</div>
+      <div class="role">Tap group card → sorted latest-update first · 🐛 debug in header</div>
+      <div class="device">
+        <div class="dhead"><span class="back">←</span> 8 पिकअप <span class="bug" title="Debug entry">🐛</span></div>
+        <div class="dbody">
+          <div class="tc">
+            <div class="row"><span class="ic">▸</span><div><div class="ttl">CONN-8001</div><div class="conn">NBREC-4001</div></div><span class="loc">Sector 8</span></div>
+            <span class="timer warn hin">1:51:00 में नेटबॉक्स पिक करें</span>
+          </div>
+          <div class="tc">
+            <div class="row"><span class="ic">▸</span><div><div class="ttl">CONN-8005</div><div class="conn">NBREC-4005</div></div><span class="loc">Sector 40</span></div>
+            <span class="timer neg hin">समय सीमा पार</span>
+          </div>
+          <div class="tc">
+            <div class="row"><span class="ic">▸</span><div><div class="ttl">CONN-8007</div><div class="conn">NBREC-4007</div></div><span class="loc">Sector 5</span></div>
+            <div class="status hin">पिकअप स्वीकार · फ़ोटो लें</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Debug screen -->
+    <div class="phone">
+      <div class="label">Home Debug — new section</div>
+      <div class="role">HomeDebugScreen · "NBREC Countdown Scenarios" chips</div>
+      <div class="device">
+        <div class="dhead"><span class="back">←</span> Debug</div>
+        <div class="dbody">
+          <div style="font-size:12px;color:var(--card-mut);font-weight:700;letter-spacing:.05em">NBREC COUNTDOWN SCENARIOS</div>
+          <div style="display:flex;flex-wrap:wrap;gap:7px">
+            <span class="tag" style="background:#e9edf3;color:#33415c">Overdue</span>
+            <span class="tag" style="background:#e9edf3;color:#33415c">&lt; 1 hour</span>
+            <span class="tag" style="background:#e9edf3;color:#33415c">Hours</span>
+            <span class="tag" style="background:#e9edf3;color:#33415c">Days</span>
+            <span class="tag" style="background:#e9edf3;color:#33415c">Started (no timer)</span>
+          </div>
+          <div style="font-size:12px;color:var(--card-mut);margin-top:6px">
+            Each chip swaps the NBREC feed for one isolated countdown state. "NBREC Feed" above shows them mixed.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= COUNTDOWN CASES ================= -->
+  <h2>Countdown cases · PickupCountdownLine</h2>
+  <p class="sub" style="margin-bottom:20px">The 24h SLA line ticks live to the server <code>deadline_at</code> and shows
+    <b>in place of</b> the status line — timer OR status, never both. <span class="tag w">yellow/orange</span> while counting,
+    <span class="tag n">red</span> once crossed.</p>
+  <div class="grid cases">
+
+    <div class="case">
+      <h3>Days (≥ 48h)</h3>
+      <span class="key">nbrec.countdown.days</span>
+      <div class="demo"><span class="timer warn hin">2 दिन में नेटबॉक्स पिक करें</span></div>
+      <ul><li>Day-bucket copy <span class="hi">{n} दिन में</span></li><li>Feed: <span class="mono">NBREC_DAYS</span></li></ul>
+    </div>
+
+    <div class="case">
+      <h3>One day (24h–48h)</h3>
+      <span class="key">nbrec.countdown.day_one</span>
+      <div class="demo"><span class="timer warn hin">1 दिन में नेटबॉक्स पिक करें</span></div>
+      <ul><li>Singular day bucket</li><li>Feed: <span class="mono">NBREC_DAYS</span></li></ul>
+    </div>
+
+    <div class="case">
+      <h3>Hours (1h–24h)</h3>
+      <span class="key">nbrec.countdown.timer · H:MM:SS</span>
+      <div class="demo"><span class="timer warn hin">5:42:18 में नेटबॉक्स पिक करें</span></div>
+      <ul><li>Ticking <span class="hi">H:MM:SS</span> every second</li><li>Feed: <span class="mono">NBREC_HOURS</span></li></ul>
+    </div>
+
+    <div class="case">
+      <h3>Soon (&lt; 1 hour)</h3>
+      <span class="key">nbrec.countdown.timer · M:SS</span>
+      <div class="demo"><span class="timer warn hin">12:09 में नेटबॉक्स पिक करें</span></div>
+      <ul><li>Drops to <span class="hi">M:SS</span> under an hour</li><li>Feed: <span class="mono">NBREC_SOON</span></li></ul>
+    </div>
+
+    <div class="case">
+      <h3>Overdue (crossed)</h3>
+      <span class="key">nbrec.countdown.overdue</span>
+      <div class="demo"><span class="timer neg hin">समय सीमा पार</span></div>
+      <ul><li>Turns <span class="hi">red</span>, stays visible (not hidden)</li><li>Feed: <span class="mono">NBREC_OVERDUE</span></li></ul>
+    </div>
+
+    <div class="case">
+      <h3>Started (no timer)</h3>
+      <span class="key">isPickupWorkStarted()</span>
+      <div class="demo"><div class="status hin" style="margin:0">टीम मेंबर काम कर रहा है</div></div>
+      <ul><li>Timer suppressed once work begins — status shows instead</li>
+        <li>IN_PROGRESS · DELEGATED_IN_PROGRESS · PROOF_SUBMITTED · RESOLVED</li>
+        <li>Feed: <span class="mono">NBREC_STARTED</span></li></ul>
+    </div>
+  </div>
+
+  <!-- ================= GROUP CARD CASES ================= -->
+  <h2>Group card behaviour · NbrecGroupCard</h2>
+  <table>
+    <tr><th>Element</th><th>Rule</th><th>Copy</th></tr>
+    <tr><td>Title</td><td>Always grouped — even a single pickup ticket sits inside the group card</td><td class="hin mono">{n} पिकअप</td></tr>
+    <tr><td>Pink unread dot</td><td>Brand-pink dot trailing the title when <b>any</b> ticket has unread updates (<code>unseenCount &gt; 0</code>)</td><td>—</td></tr>
+    <tr><td>Summary — nearing</td><td>Un-started tickets flagged URGENT/OVERDUE by server. <b>Deadline priority — shown first.</b></td><td class="hin"><span class="tag w">{n} टिकट की समयसीमा नज़दीक है</span></td></tr>
+    <tr><td>Summary — unassigned</td><td>Tickets still in PENDING_PICKUP (not acknowledged/delegated)</td><td class="hin">और {n} असाइन होने बाकी है</td></tr>
+    <tr><td>Rotation</td><td>One summary line at a time (text, not tags); rotates every 3s when both apply</td><td>—</td></tr>
+  </table>
+
+  <!-- ================= MOCK FEEDS ================= -->
+  <h2>Debug feeds &amp; states</h2>
+  <table>
+    <tr><th>Scenario chip</th><th>Mock feed</th><th>What it exercises</th></tr>
+    <tr><td><code>NBREC</code></td><td>feed__nbrec.json</td><td>Default mixed feed — all countdown states together</td></tr>
+    <tr><td><code>NBREC_OVERDUE</code></td><td class="new mono add">feed__nbrec_overdue.json</td><td>3 tickets past deadline → red <span class="hin">समय सीमा पार</span></td></tr>
+    <tr><td><code>NBREC_SOON</code></td><td class="new mono add">feed__nbrec_soon.json</td><td>&lt; 1 hour left → M:SS ticking</td></tr>
+    <tr><td><code>NBREC_HOURS</code></td><td class="new mono add">feed__nbrec_hours.json</td><td>Hours left → H:MM:SS ticking</td></tr>
+    <tr><td><code>NBREC_DAYS</code></td><td class="new mono add">feed__nbrec_days.json</td><td>Days left → day-bucket copy</td></tr>
+    <tr><td><code>NBREC_STARTED</code></td><td class="new mono add">feed__nbrec_started.json</td><td>Work begun → no timer, status line only</td></tr>
+  </table>
+
+  <!-- ================= FILES ================= -->
+  <h2>Files changed · 16</h2>
+  <div class="files">
+    <div class="new mono">+ PickupCountdownLine.kt &nbsp;<span style="color:var(--faint)">new — 24h SLA countdown</span></div>
+    <div class="mono">NbrecGroupCard.kt <span style="color:var(--faint)">unread dot + rotating summary</span></div>
+    <div class="mono">NbrecListScreen.kt <span style="color:var(--faint)">sort + 🐛 header</span></div>
+    <div class="mono">TaskCard.kt <span style="color:var(--faint)">countdown replaces status</span></div>
+    <div class="mono">HomeScreen.kt <span style="color:var(--faint)">always-group partition</span></div>
+    <div class="mono">HomeDebugScreen.kt <span style="color:var(--faint)">scenario chips</span></div>
+    <div class="mono">AppNavGraph.kt <span style="color:var(--faint)">onDebug wiring</span></div>
+    <div class="mono">DebugConfigs.kt <span style="color:var(--faint)">new feed scenarios</span></div>
+    <div class="mono">netbox_recovery_labels_hi_en.json <span style="color:var(--faint)">6 labels</span></div>
+    <div class="new mono">+ feed__nbrec_overdue.json</div>
+    <div class="new mono">+ feed__nbrec_soon.json</div>
+    <div class="new mono">+ feed__nbrec_hours.json</div>
+    <div class="new mono">+ feed__nbrec_days.json</div>
+    <div class="new mono">+ feed__nbrec_started.json</div>
+    <div class="mono">feed__nbrec.json <span style="color:var(--faint)">deadline_at added</span></div>
+    <div class="mono">mock/CLAUDE.md <span style="color:var(--faint)">variant docs</span></div>
+  </div>
+
+  <footer>
+    Deadlines are absolute &amp; server-provided (<code>deadline_at</code>); the app only counts down to them.
+    Mock deadlines are anchored near 2026-06-25 — test with a same-day build, else everything reads overdue.<br>
+    Generated from PR #450 · wiom-tech/wiom-csp-app-apr09.
+  </footer>
+</div>
+</body>
+</html>
